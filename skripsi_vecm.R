@@ -1,4 +1,4 @@
-# Install dan load library yang dibutuhkan
+# Library
 {
 library(dplyr)
 library(readxl)
@@ -23,135 +23,153 @@ library(tidyverse)
 library(xts)
 library(mbreaks)
 }
-# ============================================================
-# LANGKAH 1: Load data dari Excel
-# Sesuaikan nama file dan sheet sesuai file kamu
-# ============================================================
+
+# Load Data
 Confused <- read_excel("D:/College/SKRIPSI/Confused.xlsx", 
                        sheet = "UjiCoba3")
 View(Confused)
 
-#--- 4. Statistika Deskriptif ---
-emas <- Confused$GOLD
-minyak <- Confused$BRENT
-ihsg <- Confused$IHSG
+# Statistika Deskriptif
+emas <- Confused$`XAU/USD`[c(1:148)]
+minyak <- Confused$`Global Price BRENT FRED`[c(1:148)]
+tanggal<-as.Date(Confused$Tanggal[c(1:148)])
 tsemas<- ts(emas)
 tsminyak<-ts(minyak)
-tsihsg <-ts(ihsg)
+
+data_xts_Emas <- xts(emas, order.by = tanggal)
+data_xts_Minyak <- xts(minyak, order.by = tanggal)
 
 highchart(type = "stock") %>%
-  hc_title(text = "Harga Emas Dunia (XAU/USD)") %>%
-  hc_add_series(data_xts_Emas, name = "USD/Troy oz", type = "line") %>%
+  hc_title(text = "Harga Emas Dunia") %>%
+  hc_add_series(data_xts_Emas, name = "USD/Troy Oz", type = "line") %>%
   hc_colors(c("#FFD700"))
 
+
 highchart(type = "stock") %>%
-  hc_title(text = "Harga Minyak WTI") %>%
+  hc_title(text = "Harga Minyak BRENT") %>%
   hc_add_series(data_xts_Minyak, name = "USD/Barrel", type = "line") %>%
   hc_colors(c("#1E90FF"))
 
-#--- 5. Stasioneritas ---
-BoxCox.lambda(tsemas)
-BoxCox.lambda(tsminyak)
-BoxCox.lambda(tsihsg)
-transihsg <- log(tsihsg)
-transemas <- log(tsemas)
-
-BoxCox.lambda(transihsg)
-boxcox(transihsg~1)
-BoxCox.lambda(transemas)
-tremas <- 1/transemas
-BoxCox.lambda(tremas)
-
-adf.test(tremas,k=1)
-adf.test(tsminyak,k=1)
-adf.test(transihsg,k=1)
-
-diffemas <- diff(tremas)
-diffminyak <- diff(tsminyak)
-diffihsg <- diff(transihsg)
-
-adf.test(diffemas,k=1)
-adf.test(diffminyak,k=1)
-adf.test(diffihsg,k=1)
-
-setuji <- data.frame(diffemas,diffminyak)
-
-supF <- dotest('diffemas', 'diffminyak', data = setuji,m=1,prewhit=1)
+# Deteksi Titik Break
+{
+datauji <- data.frame(tsemas,tsminyak)
+supF <- dotest('tsemas', 'tsminyak', data = datauji,m=5,prewhit = 0)
 print(supF)
-supF$cv_supF
-supF$cv_Dmax
-supF$UDmax
-sequence <- doseqtests('diffemas', 'diffminyak', data = setuji,m=5,prewhit=1)
-sequence
+Fm <- 394.672
+cv <- c(11.47, 9.75, 8.36,7.19,5.85)    
+WDmax <- max((cv[1] / cv) * Fm)
+print(WDmax)
+sequence <- doseqtests('tsemas', 'tsminyak', data = datauji,m=5,prewhit=0)
+print(sequence)
 
-bp <- breakpoints(diffemas~diffminyak,breaks = 5,h=0.15)
-
+bp <- breakpoints(tsemas~tsminyak,breaks = 5,h=0.15)
 summary(bp)
 
-#cadangan
-{
-fs_emas <- Fstats(emastest ~ minyaktest, from = 0.15, to = 0.85)
-sctest(emastest~1, type = "Chow")
-
-cat("\n=== 2. Structural Break Test: minyaktest (individual) ===\n")
-fs_minyak <- Fstats(minyaktest ~ 1, from = 0.15, to = 0.85)
-sctest(fs_minyak, type = "supF")
-
-bpemas <- breakpoints(tsemas~tsminyak)
-summary(bpemas)
-plot(bpemas)
-breakpoints(bpemas)
-
-fm0 <- lm(tsemas ~ tsminyak)
-fm1 <- lm(tsemas ~ breakfactor(bpemas, breaks = 2))
-plot(tsemas)
-lines(ts(fitted(fm0)),col="red")
-lines(ts(fitted(fm1)),col="darkblue")
-lines(bpemas)
-ciemas <- confint(bpemas)
-ciemas
-lines(ciemas)
-
-bpminyak <- breakpoints(tsminyak~1)
-summary(bpminyak)
-plot(bpminyak)
-breakpoints(bpminyak)
-
-h0 <- lm(tsminyak ~ 1)
-h1 <- lm(tsminyak ~ breakfactor(bpminyak, breaks = 5))
-plot(tsminyak)
-lines(ts(fitted(h0)),col="red")
-lines(ts(fitted(h1)),col="darkblue")
-lines(bpminyak)
-ciminyak <- confint(bpminyak)
-ciminyak
-lines(ciminyak)
-
-bpihsg <- breakpoints(tsihsg~1)
-summary(bpihsg)
-plot(bpihsg)
-breakpoints(bpihsg)
-
-hm0 <- lm(tsihsg ~ 1)
-hm1 <- lm(tsihsg ~ breakfactor(bpihsg, breaks = 4))
-plot(tsihsg)
-lines(ts(fitted(hm0)),col="red")
-lines(ts(fitted(hm1)),col="darkblue")
-lines(bpihsg)
-ciihsg <- confint(bpihsg)
-ciihsg
-lines(ciihsg)
+supF2 <- dotest('tsminyak', 'tsemas', data = datauji,m=5,prewhit = 0,eps1 = 0.15)
+print(supF2)
+Fm <- 60.076
+cv <- c(11.47, 9.75, 8.36,7.19,5.85)    
+WDmax <- max((cv[1] / cv) * Fm)
+print(WDmax)
+sequence2 <- doseqtests('tsminyak', 'tsemas', data = datauji,m=5,prewhit=0)
+sequence2
+bp2 <- breakpoints(tsminyak~tsemas,breaks = 3,h=0.15)
+summary(bp2)
 }
 
-datauji <- data.frame(tsemas,tsminyak)
+#cadangan break
+{
+  bpemas <- breakpoints(tsemas~tsminyak)
+  summary(bpemas)
+  plot(bpemas)
+  breakpoints(bpemas)
+  
+  fm0 <- lm(tsemas ~ tsminyak)
+  fm1 <- lm(tsemas ~ breakfactor(bpemas, breaks = 2))
+  plot(tsemas)
+  lines(ts(fitted(fm0)),col="red")
+  lines(ts(fitted(fm1)),col="darkblue")
+  lines(bpemas)
+  ciemas <- confint(bpemas)
+  ciemas
+  lines(ciemas)
+  
+  bpminyak <- breakpoints(tsminyak~tsemas)
+  summary(bpminyak)
+  plot(bpminyak)
+  breakpoints(bpminyak)
+  
+  h0 <- lm(tsminyak ~ tsemas)
+  h1 <- lm(tsminyak ~ breakfactor(bpminyak, breaks = 5))
+  plot(tsminyak)
+  lines(ts(fitted(h0)),col="red")
+  lines(ts(fitted(h1)),col="darkblue")
+  lines(bpemas)
+  ciminyak <- confint(bpminyak)
+  ciminyak
+  lines(ciminyak)
+}
+{ fs_emas <- Fstats(tsemas ~ tsminyak, from = 0.15, to = 0.85)
+  sctest(tsemas~1, type = "Chow")
+  
+  cat("\n=== 2. Structural Break Test: tsminyak (individual) ===\n")
+  fs_minyak <- Fstats(tsminyak ~ 1, from = 0.15, to = 0.85)
+  sctest(fs_minyak, type = "supF")
+  }
+
+# Stasioneritas
+{
+  BoxCox.lambda(tsemas)
+  BoxCox.lambda(tsminyak)
+
+  transemas <- log(tsemas)
+  BoxCox.lambda(transemas)
+  tremas <- 1/transemas
+  BoxCox.lambda(tremas)
+  
+  adf.test(tremas,k=1)
+}
+{
+  adf.test(tsemas,k=0)
+  adf.test(tsminyak,k=0)
+  diffemas <- diff(tsemas)
+  diffminyak <- diff(tsminyak)
+  adf.test(diffemas,k=0)
+  adf.test(diffminyak,k=0)
+}
+setuji <- data.frame(diffemas,diffminyak)
+{
+  supF3 <- dotest('diffemas', 'diffminyak', data = setuji,m=5,prewhit = 0)
+  print(supF3)
+  Fm3 <- 17.153
+  cv3 <- c(11.47, 9.75, 8.36,7.19,5.85)    
+  WDmax3 <- max((cv3[1] / cv3) * Fm3)
+  print(WDmax3)
+  sequence3 <- doseqtests('diffemas', 'diffminyak', data = setuji,m=5,prewhit=0)
+  print(sequence3)
+  
+  bp3 <- breakpoints(diffemas~diffminyak,breaks = 5,h=0.15)
+  summary(bp3)
+  
+  supF4 <- dotest('diffminyak', 'diffemas', data = setuji,m=5,prewhit = 0)
+  print(supF4)
+  Fm <- 17.357
+  cv <- c(11.47, 9.75, 8.36,7.19,5.85)    
+  WDmax <- max((cv[1] / cv) * Fm)
+  print(WDmax)
+  sequence4 <- doseqtests('diffminyak', 'diffemas', data = setuji,m=5,prewhit=0)
+  sequence4
+  
+  bp4 <- breakpoints(diffminyak~diffemas,breaks = 5,h=0.15)
+  summary(bp4)
+}
+
 
 lag_select <- VARselect(datauji, lag.max = 7, type = "const")
-cat("Kriteria pemilihan lag:\n")
 print(lag_select$selection)
 print(lag_select$criteria)
-lag_optimal <- lag_select$selection["AIC(n)"]  # Gunakan AIC
-cat("\n→ Lag optimal (AIC):", lag_optimal, "\n")
-
+lag_optimal <- lag_select$selection["AIC(n)"]  
+lag_optimal
 # ============================================================
 # LANGKAH 4: UJI KOINTEGRASI JOHANSEN
 # ============================================================
@@ -175,7 +193,7 @@ print(summary(johansen_trace))
 johansen_eigen <- ca.jo(setuji, 
                         type  = "eigen",    # Uji max eigenvalue
                         ecdet = "const",
-                        K     = 3,
+                        K     = 2,
                         spec  = "longrun")
 
 cat("\n--- UJI MAX EIGENVALUE ---\n")
@@ -189,70 +207,159 @@ ujigranger <- VAR(setuji, p = 3, type = "const")
 print(causality(ujigranger,"diffemas"))
 print(causality(ujigranger,"diffminyak"))
 
-granger2 <- VAR(datauji, p = 3, type = "const")
-print(causality(granger2,"tsemas"))
-print(causality(granger2,"tsminyak"))
-
-modelVECM <- cajorls(johansen_trace, r = 1)
-summary(modelVECM$rlm)
-
-
-vecmx_model <- VECM(
-  data       = datauji,   # endogenous variables (matrix/df)
-  lag        = 5,                       # lags in differences (ECM lags)
-  r          = 1,                       # cointegration rank
-  include    = "const",                 # "none", "const", "trend", "both"
-  exogen     = sbreak, # exogenous variable(s)
-  estim      = "ML"                   # "2OLS" or "ML"
+vecm_model <- VECM(
+  data       = setuji,   
+  lag        = 3,         
+  r          = 1,         
+  include    = "const",   
+  estim      = "ML"    
 )
-summary(vecmx_model)
-vecmx_model$
+summary(vecm_model)
 
-ujiport <- serial.test(VAR(data_diff, p = 5, type = "const"),lags.pt = 6, type = "PT.adjusted")
+vecm_lev<-vec2var(johansen_trace)
+
+sisaan <- residuals(vecm_model)
+  
+  
+ujiport <- serial.test(VAR(sisaan, p = 3, type = "const"),
+                       lags.pt = 16, type = "PT.adjusted")
 ujiport
 
-# Setelah estimasi VAR
-library(vars)
-model_var <- VAR(data, p = 2, type = "const")
+JB <- normality.test(vecm_lev)
+JB 
 
-# Portmanteau test
-serial.test(model_var, lags.pt = 10, type = "PT.asymptotic")  # Box-Pierce
-serial.test(model_var, lags.pt = 10, type = "PT.adjusted")    # Ljung-Box
+# Sub sampel model
+emas_sub1 <- ts(tsemas[c(1:72)]) ; plot(emas_sub1)
+emas_sub2 <- ts(tsemas[c(73:125)]) ; plot(emas_sub2)
+emas_sub3 <- ts(tsemas[c(126:148)]) ; plot(emas_sub3)
 
-serial.test(modelVECM, lags.bg = 5, type = "BG")
-arch.test(model_vecm, lags.multi = 5, multivariate.only = TRUE)
+minyak_sub1 <- ts(tsminyak[c(1:72)]) ; plot(minyak_sub1)
+minyak_sub2 <- ts(tsminyak[c(73:125)]) ; plot(minyak_sub2)
+minyak_sub3 <- ts(tsminyak[c(126:148)]) ; plot(minyak_sub3)
 
-variabel <- c("Harga_Emas", "Harga_Brent", "Harga_IHSG", "Harga_ER")
-granger_results <- data.frame()
+#Sub sampel 1
+adf.test(emas_sub1,k=1)
+adf.test(minyak_sub1,k=1)
+emas_d1 <- diff(emas_sub1)
+minyak_d1 <-diff(minyak_sub1)
+adf.test(emas_d1,k=1)
+adf.test(minyak_d1,k=1)
 
-for (y in variabel) {
-  for (x in variabel) {
-    if (x != y) {
-      gc_test <- causality(model_final, cause = x)$Granger
-      granger_results <- rbind(granger_results, data.frame(
-        Cause    = x,
-        Effect   = y,
-        F_stat   = round(gc_test$statistic, 4),
-        p_value  = round(gc_test$p.value, 4),
-        Sig      = ifelse(gc_test$p.value < 0.01,  "*** (1%)",
-                          ifelse(gc_test$p.value < 0.05,  "**  (5%)",
-                                 ifelse(gc_test$p.value < 0.10,  "*   (10%)", 
-                                        "Tidak Signifikan")))
-      ))
-    }
-  }
-}
+subsampel1<-data.frame(emas_d1,minyak_d1)
 
-print(granger_results)
+VARselect(subsampel1, lag.max = 7, type = "const")
 
-# Visualisasi Granger
-cat("\n=== RINGKASAN KAUSALITAS ===\n")
-sig_granger <- granger_results %>% filter(p_value < 0.05)
-if (nrow(sig_granger) > 0) {
-  for (i in 1:nrow(sig_granger)) {
-    cat("✓", sig_granger$Cause[i], "→ menyebabkan →", sig_granger$Effect[i],
-        "(p =", sig_granger$p_value[i], ")\n")
-  }
-} else {
-  cat("Tidak ada hubungan kausalitas yang signifikan\n")
-}
+johan_sub1 <- ca.jo(subsampel1, 
+                        type  = "trace",    
+                        ecdet = "const",    
+                        K     = 5,
+)
+print(summary(johan_sub1))
+
+granger_sub1 <- VAR(subsampel1, p = 5, type = "const")
+print(causality(granger_sub1,"emas_d1"))
+print(causality(granger_sub1,"minyak_d1"))
+
+vecm_sub1 <- VECM(
+  data       = subsampel1,   
+  lag        = 5,         
+  r          = 1,         
+  include    = "const",   
+  estim      = "ML"    
+)
+summary(vecm_sub1)
+vecm_lev_sub1<-vec2var(johan_sub1)
+sisaan_sub1 <- residuals(vecm_sub1)
+
+port_sub1 <- serial.test(VAR(sisaan_sub1, p = 5, type = "const"),
+                       lags.pt = 16, type = "PT.adjusted")
+port_sub1
+
+JB_sub1 <- normality.test(vecm_lev_sub1)
+JB_sub1 
+
+#sub sampel 2
+adf.test(emas_sub2,k=1)
+adf.test(minyak_sub2,k=1)
+d_emas2 <- diff(emas_sub2)
+d_minyak2 <-diff(minyak_sub2)
+adf.test(d_emas2,k=1)
+adf.test(d_minyak2,k=1)
+
+subsampel2<-data.frame(d_emas2,d_minyak2)
+
+VARselect(subsampel2, lag.max = 7, type = "const")
+
+johan_sub2 <- ca.jo(subsampel2, 
+                    type  = "trace",    
+                    ecdet = "const",    
+                    K     = 5,
+)
+
+print(summary(johan_sub2))
+
+granger_sub2 <- VAR(subsampel2, p = 5, type = "const")
+print(causality(granger_sub2,"d_emas2"))
+print(causality(granger_sub2,"d_minyak2"))
+
+vecm_sub2 <- VECM(
+  data       = subsampel2,   
+  lag        = 5,         
+  r          = 1,         
+  include    = "const",   
+  estim      = "ML"    
+)
+summary(vecm_sub2)
+vecm_lev_sub2<-vec2var(johan_sub2)
+sisaan_sub2 <- residuals(vecm_sub2)
+
+port_sub2 <- serial.test(VAR(sisaan_sub2, p = 2, type = "const"),
+                         lags.pt = 16, type = "PT.adjusted")
+port_sub2
+
+JB_sub2 <- normality.test(vecm_lev_sub2)
+JB_sub2 
+
+#sub sampel 3
+adf.test(emas_sub3,k=1)
+adf.test(minyak_sub3,k=1)
+d_emas3 <- diff(emas_sub3)
+d_minyak3 <-diff(minyak_sub3)
+adf.test(d_emas3,k=1)
+adf.test(d_minyak3,k=1)
+d2_minyak3 <-diff(minyak_sub3)
+adf.test(d2_minyak3)
+
+subsampel3<-data.frame(d_emas3,d_minyak3)
+
+VARselect(subsampel3, lag.max = 7, type = "const")
+
+johan_sub3 <- ca.jo(subsampel3, 
+                    type  = "trace",    
+                    ecdet = "const",    
+                    K     = 2,
+)
+
+print(summary(johan_sub3))
+
+granger_sub3 <- VAR(subsampel3, p = 2, type = "const")
+print(causality(granger_sub3,"d_emas3"))
+print(causality(granger_sub3,"d_minyak3"))
+
+vecm_sub3 <- VECM(
+  data       = subsampel3,   
+  lag        = 2,         
+  r          = 1,         
+  include    = "const",   
+  estim      = "ML"    
+)
+summary(vecm_sub3)
+vecm_lev_sub3<-vec2var(johan_sub3)
+sisaan_sub3 <- residuals(vecm_sub3)
+
+port_sub3 <- serial.test(VAR(sisaan_sub3, p = 2, type = "const"),
+                         lags.pt = 16, type = "PT.adjusted")
+port_sub3
+
+JB_sub3 <- normality.test(vecm_lev_sub3)
+JB_sub3 
